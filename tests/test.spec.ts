@@ -208,6 +208,76 @@ describe("rehype-flexible-slug", () => {
   });
 
   // ******************************************
+  it("prefixes existing IDs without normalization, with prefixExistingIds", async () => {
+    const input = '<h2 id="custom">Intro</h2><h2 id="My_ID">Intro</h2><h2>Usage</h2>';
+    const expected = ["note-custom", "note-My_ID", "note-usage"];
+
+    for (const prefix of ["note-", () => "note-"]) {
+      const on = String(await processFromHtml(input, { prefix, prefixExistingIds: true }));
+      expect(ids(on)).toEqual(expected);
+
+      for (const prefixExistingIds of [false, undefined]) {
+        const off = String(await processFromHtml(input, { prefix, prefixExistingIds }));
+        expect(ids(off)).toEqual(["custom", "My_ID", "note-usage"]);
+      }
+    }
+  });
+
+  // ******************************************
+  it("prefixes existing IDs without consuming slugs", async () => {
+    const input = '<h2 id="intro">Intro</h2><h2>Intro</h2><h2>Intro</h2>';
+    const prefix = vi.fn((node: Element) => `${node.tagName}-`);
+    const html = String(await processFromHtml(input, { prefix, prefixExistingIds: true }));
+    expect(ids(html)).toEqual(["h2-intro", "h2-intro", "h2-intro-1"]);
+    expect(prefix).toHaveBeenCalledTimes(3);
+  });
+
+  // ******************************************
+  it("keeps existing IDs if the prefix is empty or omitted, with prefixExistingIds", async () => {
+    const input = '<h2 id="Custom">Intro</h2><h2 id="keep">Intro</h2>';
+
+    for (const prefix of [undefined, "", () => ""]) {
+      const html = String(await processFromHtml(input, { prefix, prefixExistingIds: true }));
+      expect(ids(html)).toEqual(["Custom", "keep"]);
+    }
+
+    const prefix = (node: Element) => (node.properties.id === "keep" ? "" : "note-");
+    const html = String(await processFromHtml(input, { prefix, prefixExistingIds: true }));
+    expect(ids(html)).toEqual(["note-Custom", "keep"]);
+  });
+
+  // ******************************************
+  it("does not prefix the IDs of non-heading elements", async () => {
+    const input = '<div id="x"><section id="y"><h2 id="z">Intro</h2></section></div>';
+    const html = String(
+      await processFromHtml(input, { prefix: "note-", prefixExistingIds: true }),
+    );
+    expect(html).toBe('<div id="x"><section id="y"><h2 id="note-z">Intro</h2></section></div>');
+  });
+
+  // ******************************************
+  it("does not prefix existing IDs in the footnote section", async () => {
+    const input = "## Intro[^a]\n\n[^a]: A note.\n\n    ## In the note";
+
+    for (const prefix of ["note-", () => "note-"]) {
+      const html = String(
+        await processFromMarkdown(input, { prefix, prefixExistingIds: true }),
+      );
+      // a heading without an ID gets one as usual
+      expect(ids(html)).toEqual(["note-intro", "footnote-label", "note-in-the-note"]);
+      expect(html).toContain('aria-describedby="footnote-label"');
+    }
+
+    // deeper in the section too
+    const nested =
+      '<section data-footnotes><div><h2 id="a">A</h2></div></section><h2 id="b">B</h2>';
+    const html = String(
+      await processFromHtml(nested, { prefix: "note-", prefixExistingIds: true }),
+    );
+    expect(ids(html)).toEqual(["a", "note-b"]);
+  });
+
+  // ******************************************
   it("ignores image alt text and comments but preserves other content", async () => {
     const input = '<h2>A<img src="a.png" alt="Ignore"><!-- comment --><em>B</em></h2>';
     const html = String(await processFromHtml(input));

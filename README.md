@@ -183,19 +183,47 @@ The footnote reference itself is not removed from the heading. Only its generate
 
 ## Options
 
-There is one optional property in the options object, `prefix`:
+There are two optional properties in the options object:
 
 ```ts
 import type { Element } from "hast";
 
 type FlexibleSlugOptions = {
   prefix?: string | ((node: Element) => string);
+  prefixExistingIds?: boolean; // default: false
 };
 ```
 
 When `prefix` is a string, it is prepended to the generated slug without normalization. When `prefix` is a function, its return value is concatenated with the heading text before slug generation. Therefore, the prefix is also normalized and participates in duplicate slug handling.
 
-The callback receives only the original HAST heading element and is called once for each heading that needs an ID. Existing nonempty IDs are preserved as they are, without applying the prefix, calling the callback, or consuming a slug. An empty ID is treated as missing, as in `rehype-slug`.
+The callback receives only the original HAST heading element and is called once for each heading that needs an ID. By default, existing nonempty IDs are preserved as they are, without applying the prefix, calling the callback, or consuming a slug. An empty ID is treated as missing, as in `rehype-slug`.
+
+### `prefixExistingIds`
+
+When it is `true`, the prefix is applied also to headings that already have an ID, for example a custom ID from [`remark-custom-header-id`][remark-custom-header-id]. It is useful when the same document is used more than once in a page, with a different prefix for each use.
+
+```js
+use(rehypeFlexibleSlug, { prefix: "note-", prefixExistingIds: true });
+```
+
+| Heading | Default | With `prefixExistingIds` |
+| --- | --- | --- |
+| `<h2>Usage</h2>` | `note-usage` | `note-usage` |
+| `<h2 id="My_ID">Usage</h2>` | `My_ID` | `note-My_ID` |
+
+- Neither the existing ID nor the prefix is normalized here, even if the prefix is a function. So a function should return a prefix that is valid in an ID, without spaces.
+- An empty prefix leaves the ID unchanged. To keep the ID of a specific heading, return `""` for it:
+
+  ```js
+  use(rehypeFlexibleSlug, {
+    prefix: (node) => (node.properties.id === "keep-me" ? "" : "note-"),
+    prefixExistingIds: true,
+  });
+  ```
+
+- **Existing IDs in the footnote section are never prefixed.** `remark-rehype` generates that section, `<section data-footnotes>`, with the heading `<h2 id="footnote-label">`, and the footnote references point to it with `aria-describedby="footnote-label"`.
+- Links to the headings, like `[usage](#My_ID)`, are not updated.
+- Run the plugin once on a tree; a second run would add the prefix again.
 
 ### Examples:
 
@@ -251,7 +279,7 @@ The package is ESM only and targets ES2022. It has a peer dependency on `unified
 
 ## Security
 
-IDs derived from untrusted headings can cause DOM clobbering. Use a trusted prefix policy, for example a static `user-content-` prefix, and use [`rehype-sanitize`][rehype-sanitize] with a suitable schema for untrusted HTML. Existing IDs bypass the prefix, so they must be handled by the sanitization policy as well. Sanitization may change IDs; make sure TOC hrefs and heading links use the final IDs. The plugin does not sanitize HTML or guarantee that IDs are unique when custom IDs are supplied.
+IDs derived from untrusted headings can cause DOM clobbering. Use a trusted prefix policy, for example a static `user-content-` prefix, and use [`rehype-sanitize`][rehype-sanitize] with a suitable schema for untrusted HTML. Existing IDs bypass the prefix unless `prefixExistingIds` is `true`, so they must be handled by the sanitization policy as well. Sanitization may change IDs; make sure TOC hrefs and heading links use the final IDs. The plugin does not sanitize HTML or guarantee that IDs are unique when custom IDs are supplied.
 
 ## My Plugins
 
@@ -338,6 +366,7 @@ I also build low-level utilities and plugins for the Unified ecosystem that can 
 [rehype-slug]: https://github.com/rehypejs/rehype-slug
 [rehype-autolink-headings]: https://github.com/rehypejs/rehype-autolink-headings
 [remark-flexible-toc]: https://github.com/ipikuka/remark-flexible-toc
+[remark-custom-header-id]: https://www.npmjs.com/package/remark-custom-header-id
 [rehype-sanitize]: https://github.com/rehypejs/rehype-sanitize
 
 [badge-npm-version]: https://img.shields.io/npm/v/rehype-flexible-slug
