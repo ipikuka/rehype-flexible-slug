@@ -1,5 +1,6 @@
 import type { Plugin } from "unified";
-import type { Root, Element } from "hast";
+import type { Root, Element, Nodes } from "hast";
+import type { Node } from "unist";
 import { visit, SKIP, type VisitorResult } from "unist-util-visit";
 import { visitParents } from "unist-util-visit-parents";
 import GithubSlugger from "github-slugger";
@@ -13,17 +14,35 @@ import GithubSlugger from "github-slugger";
  * without normalization; except in the footnote section, since the footnote references
  * point to its heading by ID
  *
+ * keepExpressionsAsText (default: false) — in MDX, use the code of the expressions in the
+ * headings, like {name}, as text in slug generation; not the value of the expression
+ *
  * existing IDs bypass slug generation, and prefix handling unless prefixExistingIds is true
  */
 export type FlexibleSlugOptions = {
   prefix?: string | ((node: Element) => string);
   prefixExistingIds?: boolean;
+  keepExpressionsAsText?: boolean;
 };
 
 const isHeading = (node: Element) => /^h[1-6]$/i.test(node.tagName);
 
-const isFootnoteSection = (node: Root | Element) =>
+const isFootnoteSection = (node: Nodes) =>
   node.type === "element" && node.tagName === "section" && "dataFootnotes" in node.properties;
+
+// the node of an MDX expression is not in the types of hast
+interface MdxTextExpression extends Node {
+  type: "mdxTextExpression";
+  value: string;
+  data?: { estree?: { body: unknown[] } };
+}
+
+const isExpression = (node: Node): node is MdxTextExpression =>
+  node.type === "mdxTextExpression";
+
+// the code of an expression as text, like "{name}"; nothing for the empty ones and the comments
+const expressionText = (node: Node): string =>
+  isExpression(node) && node.data?.estree?.body.length !== 0 ? `{${node.value}}` : "";
 
 /**
  *
@@ -31,7 +50,7 @@ const isFootnoteSection = (node: Root | Element) =>
  *
  */
 const plugin: Plugin<[FlexibleSlugOptions?], Root> = (options) => {
-  const { prefix, prefixExistingIds = false } = options ?? {};
+  const { prefix, prefixExistingIds = false, keepExpressionsAsText = false } = options ?? {};
 
   return (tree: Root): undefined => {
     const slugger = new GithubSlugger();
@@ -58,6 +77,7 @@ const plugin: Plugin<[FlexibleSlugOptions?], Root> = (options) => {
           return SKIP;
         }
         if (child.type === "text") value += child.value;
+        if (keepExpressionsAsText) value += expressionText(child);
         return;
       });
 

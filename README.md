@@ -183,7 +183,7 @@ The footnote reference itself is not removed from the heading. Only its generate
 
 ## Options
 
-There are two optional properties in the options object:
+There are three optional properties in the options object:
 
 ```ts
 import type { Element } from "hast";
@@ -191,6 +191,7 @@ import type { Element } from "hast";
 type FlexibleSlugOptions = {
   prefix?: string | ((node: Element) => string);
   prefixExistingIds?: boolean; // default: false
+  keepExpressionsAsText?: boolean; // default: false
 };
 ```
 
@@ -224,6 +225,23 @@ use(rehypeFlexibleSlug, { prefix: "note-", prefixExistingIds: true });
 - **Existing IDs in the footnote section are never prefixed.** `remark-rehype` generates that section, `<section data-footnotes>`, with the heading `<h2 id="footnote-label">`, and the footnote references point to it with `aria-describedby="footnote-label"`.
 - Links to the headings, like `[usage](#My_ID)`, are not updated.
 - Run the plugin once on a tree; a second run would add the prefix again.
+
+### `keepExpressionsAsText`
+
+It is for MDX. The value of an expression in a heading, like `## Hi {name}`, is known only when the page is rendered, so it is not in the ID. When the option is `true`, the expression is used in the ID as it is written, the same as in markdown.
+
+```js
+use(rehypeFlexibleSlug, { keepExpressionsAsText: true });
+```
+
+| Heading | Default | With `keepExpressionsAsText` |
+| --- | --- | --- |
+| `## Hi {name}` | `hi-` | `hi-name` |
+| `## {frontmatter.title}` | an empty ID | `frontmattertitle` |
+| `## Hi {/* comment */}` | `hi-` | `hi-` |
+
+- It uses the code of the expression, not its value. If you need the value, wrap the plugin with [`unified-mdx-expression-values`](https://www.npmjs.com/package/unified-mdx-expression-values). Then the option is for the expressions whose value can't be found.
+- Use the option of the same name in `rehype-flexible-toc` too, to have the expression in the table of contents.
 
 ### Examples:
 
@@ -263,7 +281,7 @@ This plugin modifies the `hast` (HTML abstract syntax tree) by setting the `id` 
 
 Heading text is collected from descendant text nodes, excluding generated footnote reference links (`a` elements with `dataFootnoteRef`). Image alt text and comments are not used. Unlike `rehype-slug`, excluding the generated footnote numbers aligns the heading text with `remark-flexible-toc` for ordinary Markdown.
 
-The plugin works on ordinary HAST heading elements, including Markdown headings compiled through MDX. Literal MDX JSX headings and expressions do not receive special handling.
+The plugin works on ordinary HAST heading elements, including Markdown headings compiled through MDX. Literal MDX JSX headings do not receive special handling; for the expressions in the headings, see [`keepExpressionsAsText`](#keepexpressionsastext).
 
 The TOC and heading IDs depend on the content and traversal order of their respective syntax trees. Earlier plugins that rewrite heading text or IDs, expand raw HTML, rearrange headings (including those in footnote definitions), or use custom handlers may affect compatibility. Unresolved or transformed references, generated heading content, and MDX expressions can also differ between mdast and hast. Use equivalent prefix policies, run this plugin before plugins that add heading content, and ensure custom IDs are provided before TOC generation when they should appear in the TOC.
 
